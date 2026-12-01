@@ -63,13 +63,13 @@ async function post(body) {
 
 // ---------- the day's state, worked out from the sheet ----------
 
-function compute(d) {
+function compute(d, date = d.today) {
   const s = d.settings || {};
   const tz = s['Time Zone'] || 'America/Chicago';
   const def = s['Default Time'] || '18:00';
   const names = d.members.map((m) => m.Name);
   const regular = new Set(d.members.filter((m) => !/^no$/i.test(m.Regular)).map((m) => m.Name));
-  const evs = d.events.filter((e) => e.Date === d.today && names.includes(e.Name)).sort((a, b) => a.At.localeCompare(b.At));
+  const evs = d.events.filter((e) => e.Date === date && names.includes(e.Name)).sort((a, b) => a.At.localeCompare(b.At));
 
   // Each person's status: the latest of coming / can't / here (a check-in isn't undone by "coming")
   const status = {};
@@ -97,32 +97,37 @@ function compute(d) {
   const slots = [...new Set([def, ...Object.keys(proposedBy), ...Object.keys(tally)])].sort();
 
   // Rotation: start from the member order; whoever pays moves to the back
-  const days = [...d.days].sort((a, b) => a.Date.localeCompare(b.Date));
-  const queue = [...names];
-  for (const day of days) {
-    if (day.Status !== 'met' || !queue.includes(day.Buyer)) continue;
-    queue.splice(queue.indexOf(day.Buyer), 1);
-    queue.push(day.Buyer);
-  }
-  const todayRow = d.days.find((x) => x.Date === d.today);
-  const present = names.filter((n) => status[n] === 'here' || status[n] === 'coming');
-  // Queue before today's purchase, so the turn shown for today stays right after someone pays
-  let queueBefore = queue;
-  if (todayRow && todayRow.Status === 'met') {
-    queueBefore = [...names];
-    for (const day of days) {
-      if (day.Date === d.today) break;
-      if (day.Status !== 'met' || !queueBefore.includes(day.Buyer)) continue;
-      queueBefore.splice(queueBefore.indexOf(day.Buyer), 1);
-      queueBefore.push(day.Buyer);
+  const replay = (until) => {
+    const q = [...names];
+    for (const day of [...d.days].sort((a, b) => a.Date.localeCompare(b.Date))) {
+      if (until && day.Date >= until) break;
+      if (day.Status !== 'met' || !q.includes(day.Buyer)) continue;
+      q.splice(q.indexOf(day.Buyer), 1);
+      q.push(day.Buyer);
     }
-  }
+    return q;
+  };
+  const queue = replay();
+  const queueBefore = replay(date); // the line as it stood that morning, so the day's turn stays right after someone pays
+  const todayRow = d.days.find((x) => x.Date === date);
+  const present = names.filter((n) => status[n] === 'here' || status[n] === 'coming');
   const turnFrom = (q) => q.find((n) => present.includes(n))
     || q.find((n) => regular.has(n) && status[n] !== 'cant') || q[0];
   const turnOf = todayRow && todayRow.Status === 'met' && todayRow['Turn Of'] ? todayRow['Turn Of'] : turnFrom(queueBefore);
   const nextUp = queue.find((n) => regular.has(n)) || queue[0];
 
-  return { s, tz, def, names, regular, evs, status, votes, tally, proposedBy, agreed, slots, queue, queueBefore, todayRow, present, turnOf, nextUp };
+  return { date, s, tz, def, names, regular, evs, status, votes, tally, proposedBy, agreed, slots, queue, queueBefore, todayRow, present, turnOf, nextUp };
+}
+
+// The latest earlier day (within 3 days) where people came but nobody recorded who paid
+function pendingDay(d) {
+  const limit = new Date(d.today + 'T12:00:00');
+  limit.setDate(limit.getDate() - 3);
+  const lim = limit.toISOString().slice(0, 10);
+  const dates = [...new Set(d.events.filter((e) => e.Date < d.today && e.Date >= lim && (e.Type === 'here' || e.Type === 'coming')).map((e) => e.Date))].sort().reverse();
+  if (!dates.length) return '';
+  const row = d.days.find((x) => x.Date === dates[0]);
+  return !row || row.Status === 'done' ? dates[0] : '';
 }
 
 // ---------- render ----------
@@ -135,6 +140,8 @@ function render() {
   $('meBtn').style.background = `hsl(${hue(ME)} 45% 42%)`;
   $('meBtn').style.color = '#fff';
   $('placeName').textContent = s['Place Name'] || 'the restaurant';
+  const rolled = d.calendarToday && d.today > d.calendarToday;
+  $('placeName').parentElement.firstChild.textContent = rolled ? 'Tomorrow at ' : 'Today at ';
 
   // Hero
   $('meetTime').textContent = pretty(v.agreed);
@@ -151,7 +158,8 @@ function render() {
   const anyReply = v.evs.some((e) => e.Type !== 'undo' && e.Type !== 'cant');
   const now = nowIn(tz);
   let b = null;
-  if (skipped) b = ['warn', 'Skipped: nobody responded by ' + pretty(s['Skip After'] || '19:00') + '. Tap "I\'m coming" to bring today back.'];
+  if (rolled && !v.evs.length) b = ['', `Today's chai is closed. This is tomorrow's plan, so you can already say if you're coming.`];
+  else if (skipped) b = ['warn', 'Skipped: nobody responded by ' + pretty(s['Skip After'] || '19:00') + '. Tap "I\'m coming" to bring today back.'];
   else if (met) b = ['ok', `${v.todayRow.Buyer} bought chai${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? ` (${v.todayRow['Turn Of']}'s turn)` : ''}. Next turn: ${v.nextUp}.`];
   else if (!anyReply && now >= (s['Skip After'] || '19:00')) b = ['warn', 'No one has responded yet, so today will be marked skipped.'];
   else if (!v.present.length) b = ['', `Nobody has confirmed yet. If ${v.turnOf} comes, it's their turn.`];
@@ -206,6 +214,22 @@ function render() {
     ? `<li><time>${dayLabel(x.Date)}</time><span class="skip">Skipped</span></li>`
     : `<li><time>${dayLabel(x.Date)}</time><span><b>${esc(x.Buyer)}</b> bought${x['Turn Of'] && x['Turn Of'] !== x.Buyer ? ` <span class="hint">(${esc(x['Turn Of'])}'s turn)</span>` : ''}${x['Meet Time'] ? ` · ${pretty(x['Meet Time'])}` : ''}</span></li>`).join('')
     : '<li class="empty">No past days yet.</li>';
+
+  // A recent past day with people but no buyer recorded
+  const pend = pendingDay(d);
+  $('pending').hidden = !pend;
+  if (pend) {
+    const pv = compute(d, pend);
+    $('pendingTitle').textContent = `Who bought chai on ${dayLabel(pend)}?`;
+    const po = [...pv.present, ...pv.queueBefore.filter((n) => !pv.present.includes(n))];
+    $('pendingBuyers').innerHTML = po.map((n) => `<button class="buyer ${n === pv.turnOf ? 'turn' : ''}" data-buy="${esc(n)}" data-date="${pend}">${av(n)}${esc(n)}</button>`).join('');
+  }
+
+  // Close the day
+  $('doneBtn').hidden = !!rolled;
+  $('doneHint').textContent = rolled
+    ? `Today is closed. Showing ${dayLabel(d.today)}; it starts fresh at ${pretty(v.def)}.`
+    : `Closes today for everyone and moves the app to tomorrow. It also moves on by itself at ${pretty(s['Day Ends'] || '19:30')}.`;
 
   // Settings
   const topic = s['Push Topic'] || '';
@@ -262,12 +286,22 @@ document.addEventListener('click', (ev) => {
   if (t.dataset.accept) return act({ action: 'event', name: ME, type: 'accept', value: t.dataset.accept }, 'You picked ' + pretty(t.dataset.accept));
   if (t.dataset.buy) {
     const n = t.dataset.buy;
-    const v = VIEW;
-    const amt = prompt(`${n} bought chai today${n !== v.turnOf ? ` (it's ${v.turnOf}'s turn)` : ''}.\nAmount in $ (optional):`, '');
+    const v = t.dataset.date ? compute(DATA, t.dataset.date) : VIEW;
+    const when = t.dataset.date ? 'on ' + dayLabel(t.dataset.date) : 'today';
+    const amt = prompt(`${n} bought chai ${when}${n !== v.turnOf ? ` (it was ${v.turnOf}'s turn)` : ''}.\nAmount in $ (optional):`, '');
     if (amt === null) return;
     const q = v.queueBefore.filter((x) => x !== n).concat(n);
     const next = q.find((x) => v.regular.has(x)) || q[0];
-    return act({ action: 'buy', buyer: n, turnOf: v.turnOf, meetTime: v.agreed, present: v.present, amount: amt.replace(/[^\d.]/g, ''), by: ME, next }, `Saved. Next turn: ${next}`);
+    return act({ action: 'buy', date: v.date, buyer: n, turnOf: v.turnOf, meetTime: v.agreed, present: v.present, amount: amt.replace(/[^\d.]/g, ''), by: ME, next }, `Saved. Next turn: ${next}`);
+  }
+  if (t.id === 'doneBtn') {
+    const v = VIEW;
+    const bought = v.todayRow && v.todayRow.Status === 'met';
+    const q = !bought && v.present.length
+      ? 'Nobody has recorded who bought chai today. Close the day anyway? (You can still record it tomorrow.)'
+      : 'Close today for everyone and move to tomorrow?';
+    if (!confirm(q)) return;
+    return act({ action: 'done', date: v.date, by: ME }, 'Done for today. See you tomorrow ☕');
   }
   if (t.id === 'changeBuy') { $('bought').hidden = true; $('buyers').hidden = false; $('buyHint').hidden = false; return; }
   if (t.dataset.copy) {

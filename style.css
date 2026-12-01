@@ -173,3 +173,9 @@ details summary { cursor: pointer; font-weight: 700; }
   transition: transform .25s, visibility .25s; z-index: 30; visibility: hidden;
 }
 .toast.show { transform: translate(-50%, 0); visibility: visible; }
+
+.pending { border-color: var(--chai); }
+.done-card { text-align: center; }
+.done-btn { background: var(--green); font-size: 17px; min-height: 52px; }
+.done-card .hint { margin-bottom: 0; }
+.tomorrow-tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--blue-soft); color: var(--blue); margin-left: 4px; vertical-align: middle; }

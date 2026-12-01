@@ -37,6 +37,13 @@
     <div class="banner" id="banner" hidden></div>
   </section>
 
+  <!-- A past day that still needs its buyer (e.g. the app moved on at 7:30 PM before anyone recorded it) -->
+  <section class="card pending" id="pending" hidden>
+    <h2 id="pendingTitle">Who bought chai yesterday?</h2>
+    <p class="hint">Nobody recorded it before the day closed. Tap who paid so the rotation stays right.</p>
+    <div class="buyers" id="pendingBuyers"></div>
+  </section>
+
   <!-- My actions -->
   <section class="card">
     <div class="actions" id="myActions">
@@ -83,6 +90,12 @@
     <ul class="feed" id="feed"></ul>
     <h3>Past days</h3>
     <ul class="history" id="history"></ul>
+  </section>
+
+  <!-- Close the day -->
+  <section class="card done-card" id="doneCard">
+    <button class="btn wide done-btn" id="doneBtn">✅ We're done for today</button>
+    <p class="hint" id="doneHint">Closes today for everyone and moves the app to tomorrow. The app also moves on by itself at <span id="dayEnds">7:30 PM</span>.</p>
   </section>
 
   <!-- Settings -->

@@ -11,13 +11,14 @@
 //   Members   who's in the group. Order = the starting tea rotation. Regular = "yes" for the everyday crowd.
 //   Settings  place, check-in radius, default time, skip time, time zone, push topic.
 //   Events    everything people do: coming, can't, here, propose a time, accept a time.
-//   Days      one row per day that ended: who bought tea (Status "met") or "skipped".
+//   Days      one row per day: who bought tea (Status "met"), "done" (closed with no buyer recorded) or "skipped".
+//             Closed = "yes" once someone taps "We're done for today"; the app then shows the next day.
 
 const TABS = {
   Members: ['Name', 'Order', 'Regular', 'Active'],
   Settings: ['Key', 'Value', 'About'],
   Events: ['At', 'Date', 'Name', 'Type', 'Value', 'Source', 'Note'],
-  Days: ['Date', 'Status', 'Meet Time', 'Buyer', 'Turn Of', 'Amount', 'Present', 'Recorded By', 'Recorded At'],
+  Days: ['Date', 'Status', 'Meet Time', 'Buyer', 'Turn Of', 'Amount', 'Present', 'Recorded By', 'Recorded At', 'Closed'],
 };
 
 // Members are typed into the Members tab (Name, Order, Regular yes/no, Active yes/no); none are kept in code.
@@ -30,6 +31,7 @@ const SEED_SETTINGS = [
   ['Radius Meters', '150', 'How close counts as "here" for auto check-in'],
   ['Default Time', '18:00', 'Meeting time when nobody proposes another'],
   ['Skip After', '19:00', 'If nobody responded by this time, the day is marked skipped'],
+  ['Day Ends', '19:30', 'After this time the app moves on to the next day'],
   ['Auto From', '15:00', 'Auto check-in only counts after this time...'],
   ['Auto Until', '22:00', '...and before this time'],
   ['Time Zone', 'America/Chicago', 'Used for "today" and the skip time'],
@@ -64,6 +66,7 @@ function doPost(e) {
       case 'event': return withLock(() => addEvent(p));
       case 'buy': return withLock(() => recordBuy(p));
       case 'setPlace': return withLock(() => setPlace(p));
+      case 'done': return withLock(() => closeToday(p));
       default: return { success: false, error: 'Unknown action' };
     }
   });
@@ -93,6 +96,7 @@ function withLock(fn) {
 
 // ---------- sheet helpers ----------
 
+const MIGRATED = {};
 function sheet(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
@@ -104,6 +108,19 @@ function sheet(name) {
     sh.getRange(1, 1, sh.getMaxRows(), h.length).setNumberFormat('@'); // keep dates and times as text
     if (name === 'Members' && SEED_MEMBERS.length) sh.getRange(2, 1, SEED_MEMBERS.length, 4).setValues(SEED_MEMBERS);
     if (name === 'Settings') sh.getRange(2, 1, SEED_SETTINGS.length, 3).setValues(SEED_SETTINGS);
+  } else if (!MIGRATED[name]) {
+    // Older sheets: add any header this version introduced
+    const h = TABS[name];
+    const have = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
+    if (have.length < h.length || h.some((k, i) => have[i] !== k)) {
+      sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold');
+      sh.getRange(1, 1, sh.getMaxRows(), h.length).setNumberFormat('@');
+    }
+    MIGRATED[name] = true;
+    if (name === 'Settings') {
+      const keys = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((x) => String(x[0]).trim()) : [];
+      SEED_SETTINGS.filter((x) => keys.indexOf(x[0]) < 0).forEach((x) => sh.appendRow(x));
+    }
   }
   return sh;
 }
@@ -160,9 +177,24 @@ function setSetting(key, value) {
   SETTINGS_CACHE = null;
 }
 
-function today() {
+// The calendar date where the group is
+function calToday() {
   const tz = settings()['Time Zone'] || 'America/Chicago';
   return Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+}
+
+function addDays(ymd, n) {
+  const d = new Date(ymd + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// The day the app is planning: tomorrow once today is closed ("We're done") or after Day Ends (7:30 PM)
+function today() {
+  const cal = calToday();
+  if (nowHHMM() >= (settings()['Day Ends'] || '19:30')) return addDays(cal, 1);
+  const row = rows('Days').find((d) => d.Date === cal);
+  return row && /^yes$/i.test(row.Closed) ? addDays(cal, 1) : cal;
 }
 
 function nowHHMM() {
@@ -182,6 +214,7 @@ function getData(p) {
   return {
     success: true,
     today: today(),
+    calendarToday: calToday(),
     now: nowHHMM(),
     settings: s,
     members: rows('Members').filter((m) => m.Name && !/^no$/i.test(m.Active))
@@ -239,13 +272,29 @@ function recordBuy(p) {
   const row = {
     Date: date, Status: 'met', 'Meet Time': p.meetTime || '', Buyer: buyer, 'Turn Of': p.turnOf || '',
     Amount: p.amount || '', Present: (p.present || []).join(', '), 'Recorded By': p.by || '', 'Recorded At': new Date().toISOString(),
+    Closed: i >= 0 ? all[i].Closed : '',
   };
   if (i >= 0) { // correcting the day: replace its row
     sh.getRange(i + 2, 1, 1, TABS.Days.length).setNumberFormat('@').setValues([TABS.Days.map((k) => String(row[k]))]);
   } else append('Days', row);
   const turnNote = p.turnOf && p.turnOf !== buyer ? ` (it was ${p.turnOf}'s turn)` : '';
-  push(`${buyer} bought chai today${turnNote}.${p.next ? ' Next turn: ' + p.next : ''}`, 'Chai bought');
+  const when = date === calToday() ? 'today' : 'on ' + Utilities.formatDate(new Date(date + 'T12:00:00Z'), 'UTC', 'EEE, MMM d');
+  push(`${buyer} bought chai ${when}${turnNote}.${p.next ? ' Next turn: ' + p.next : ''}`, 'Chai bought');
   return { success: true };
+}
+
+// "We're done for today": close the day so every phone moves on to tomorrow
+function closeToday(p) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : calToday();
+  if (date > calToday()) return { success: false, error: 'That day has not started yet' };
+  const sh = sheet('Days');
+  const all = rows('Days');
+  const i = all.findIndex((d) => d.Date === date);
+  if (i >= 0) sh.getRange(i + 2, TABS.Days.indexOf('Closed') + 1).setNumberFormat('@').setValue('yes');
+  else append('Days', { Date: date, Status: 'done', 'Recorded By': p.by || '', 'Recorded At': new Date().toISOString(), Closed: 'yes' });
+  const s = settings();
+  push(`${p.by || 'Someone'} closed today's chai. See you tomorrow at ${pretty(s['Default Time'] || '18:00')} ☕`, 'Done for today', 'low');
+  return { success: true, today: today() };
 }
 
 function setPlace(p) {
@@ -267,7 +316,7 @@ function reopenDay(date) {
 
 function closeDay() {
   const s = settings();
-  const date = today();
+  const date = calToday();
   if (nowHHMM() < (s['Skip After'] || '19:00')) return;
   if (rows('Days').some((d) => d.Date === date)) return;
   const evs = rows('Events').filter((e) => e.Date === date && e.Type !== 'undo' && e.Type !== 'cant');
