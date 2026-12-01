@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chai pe Charcha</title>
+<meta name="description" content="Daily chai meetup: who's coming, what time, and whose turn it is to buy.">
+<meta name="theme-color" content="#7a4a21">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chai Charcha">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="cup">☕</span><div><h1>Chai pe Charcha</h1><p id="dateLine">…</p></div></div>
+  <button id="meBtn" class="me" aria-label="Change who you are">?</button>
+</header>
+
+<main id="app" hidden>
+  <!-- Today -->
+  <section class="card hero" id="hero">
+    <div class="hero-row">
+      <div>
+        <div class="label">Today at <span id="placeName">Desi Bites</span></div>
+        <div class="big" id="meetTime">6:00 PM</div>
+        <div class="sub" id="meetNote">Default time</div>
+      </div>
+      <div class="turn">
+        <div class="label">Chai is on</div>
+        <div class="avatar big-av" id="turnAv">?</div>
+        <div class="turn-name" id="turnName">…</div>
+      </div>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+  </section>
+
+  <!-- My actions -->
+  <section class="card">
+    <div class="actions" id="myActions">
+      <button class="act" data-type="coming"><span>👍</span>I'm coming</button>
+      <button class="act" data-type="here"><span>📍</span>I'm here</button>
+      <button class="act" data-type="cant"><span>🙅</span>Can't today</button>
+    </div>
+    <div class="geo" id="geoLine">
+      <label class="switch"><input type="checkbox" id="autoToggle"><span></span></label>
+      <span id="geoText">Auto check-in when I'm near the restaurant</span>
+    </div>
+  </section>
+
+  <!-- Who's in -->
+  <section class="card">
+    <h2>Who's in today</h2>
+    <ul class="people" id="people"></ul>
+  </section>
+
+  <!-- Time -->
+  <section class="card">
+    <h2>Meeting time</h2>
+    <ul class="slots" id="slots"></ul>
+    <form class="propose" id="proposeForm">
+      <input type="time" id="proposeTime" step="900" required aria-label="Proposed time">
+      <button type="submit" class="btn">Propose this time</button>
+    </form>
+  </section>
+
+  <!-- Tea -->
+  <section class="card">
+    <h2>Who bought chai today?</h2>
+    <p class="hint" id="buyHint">Tap the person who paid. Anyone can pay out of turn; the rotation adjusts.</p>
+    <div class="buyers" id="buyers"></div>
+    <div class="bought" id="bought" hidden></div>
+    <h3>Rotation</h3>
+    <ol class="queue" id="queue"></ol>
+    <p class="hint">Whoever pays goes to the back of the line. If the person whose turn it is doesn't come, they keep their place and the next person present pays.</p>
+  </section>
+
+  <!-- Activity and history -->
+  <section class="card">
+    <h2>Today's updates</h2>
+    <ul class="feed" id="feed"></ul>
+    <h3>Past days</h3>
+    <ul class="history" id="history"></ul>
+  </section>
+
+  <!-- Settings -->
+  <section class="card">
+    <details id="settings">
+      <summary>Settings and notifications</summary>
+      <div class="set">
+        <h4>Push notifications</h4>
+        <p class="hint">Updates (time changes, check-ins, who bought) come through the free <b>ntfy</b> app, so they arrive even when this page is closed.</p>
+        <ol class="steps">
+          <li>Install <b>ntfy</b> from the <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">App Store</a> or <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Play Store</a>.</li>
+          <li>Tap <a id="ntfyLink" href="#" target="_blank" rel="noopener">subscribe</a>, or add the topic <code id="ntfyTopic">…</code> in the app.</li>
+        </ol>
+        <button class="btn ghost" id="notifBtn">Also notify me in this browser</button>
+      </div>
+      <div class="set">
+        <h4>Check in automatically, even with this page closed</h4>
+        <p class="hint">iPhone: Shortcuts › Automation › <b>Arrive</b> › pick the restaurant › Run Immediately › add <b>Get Contents of URL</b> with this link. Android: do the same with MacroDroid or Tasker (location trigger › HTTP request).</p>
+        <div class="copy"><input id="checkinUrl" readonly><button class="btn" data-copy="checkinUrl">Copy</button></div>
+      </div>
+      <div class="set">
+        <h4>Restaurant location</h4>
+        <p class="hint" id="placeLine">…</p>
+        <button class="btn ghost" id="setPlaceBtn">I'm at the restaurant: use my location</button>
+      </div>
+      <div class="set">
+        <h4>Invite the group</h4>
+        <p class="hint">Send this link so their phones connect to the same sheet. On iPhone, open it in Safari › Share › Add to Home Screen.</p>
+        <div class="copy"><input id="shareUrl" readonly><button class="btn" data-copy="shareUrl">Copy</button></div>
+      </div>
+      <div class="set">
+        <h4>Backend</h4>
+        <p class="hint">Apps Script web app URL (ends in /exec).</p>
+        <div class="copy"><input id="apiInput" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" id="apiSave">Save</button></div>
+      </div>
+    </details>
+  </section>
+  <p class="foot"><span id="syncLine">…</span></p>
+</main>
+
+<!-- First run: connect and pick your name -->
+<div class="sheet" id="setup" hidden>
+  <div class="sheet-card">
+    <div class="cup big-cup">☕</div>
+    <h2>Chai pe Charcha</h2>
+    <div id="setupApi" hidden>
+      <p class="hint">Paste the group's backend link (Apps Script web app URL), or open the invite link someone shared.</p>
+      <input id="setupApiInput" placeholder="https://script.google.com/macros/s/…/exec">
+      <button class="btn wide" id="setupApiBtn">Connect</button>
+    </div>
+    <div id="setupKey" hidden>
+      <p class="hint">This group has a passphrase.</p>
+      <input id="setupKeyInput" type="password" placeholder="Passphrase" autocomplete="off">
+      <button class="btn wide" id="setupKeyBtn">Unlock</button>
+    </div>
+    <div id="setupName" hidden>
+      <p class="hint">Who are you?</p>
+      <div class="pick" id="namePick"></div>
+    </div>
+    <p class="err" id="setupErr"></p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
