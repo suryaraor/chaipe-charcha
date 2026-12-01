@@ -246,7 +246,7 @@ function render() {
   $('meetNote').textContent = v.agreed === v.def && !votesFor.length ? 'usual time' : `agreed by ${votesFor.join(', ') || 'default'}`;
   $('turnLine').innerHTML = met
     ? `☕ ${esc(v.todayRow.Buyer)} bought today<small>${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? esc(v.todayRow['Turn Of']) + "'s turn · " : ''}next turn: ${esc(v.nextUp)}</small>`
-    : `☕ ${esc(v.turnOf)}'s turn today${v.turnOf === ME ? ' (you)' : ''}`;
+    : `☕ ${esc(v.turnOf)}${v.turnOf === ME ? ' (you)' : ''}: ${rolled ? "tomorrow's" : "today's"} turn`;
 
   const banner = $('banner');
   const anyReply = v.evs.some((e) => e.Type !== 'undo' && e.Type !== 'cant');
