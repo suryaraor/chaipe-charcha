@@ -17,6 +17,7 @@ let VIEW = null;
 let busy = false;
 let geoWatch = null;
 let autoSentFor = '';
+const EDITS = {}; // past-day changes not saved yet: {date: {name: '' | 'came' | 'bought'}}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,6 +131,51 @@ function pendingDay(d) {
   return !row || row.Status === 'done' ? dates[0] : '';
 }
 
+// ---------- update past days ----------
+
+function pastDates(d) {
+  const out = [];
+  for (let i = 1; i <= 10; i++) {
+    const t = new Date(d.today + 'T12:00:00Z');
+    t.setUTCDate(t.getUTCDate() - i);
+    out.push(t.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+// What the sheet says about a day: a saved Days row wins, otherwise that day's check-ins
+function savedState(d, date) {
+  const row = d.days.find((x) => x.Date === date);
+  const st = {};
+  if (row && (row.Present || row.Buyer || row.Status === 'skipped')) {
+    (row.Present || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((n) => { st[n] = 'came'; });
+    if (row.Buyer) st[row.Buyer] = 'bought';
+  } else {
+    compute(d, date).present.forEach((n) => { st[n] = 'came'; });
+    if (row && row.Buyer) st[row.Buyer] = 'bought';
+  }
+  return st;
+}
+
+function renderPast() {
+  if ($('past').hidden) return;
+  const d = DATA;
+  const names = d.members.map((m) => m.Name);
+  $('pastDays').innerHTML = pastDates(d).map((date) => {
+    const saved = savedState(d, date);
+    const cur = { ...saved, ...(EDITS[date] || {}) };
+    const changed = names.some((n) => (cur[n] || '') !== (saved[n] || ''));
+    const row = d.days.find((x) => x.Date === date);
+    const came = names.filter((n) => cur[n]);
+    const buyer = names.find((n) => cur[n] === 'bought');
+    const summary = buyer ? `${buyer} bought · ${came.length} came`
+      : came.length ? `${came.length} came · no buyer yet` : row && row.Status === 'skipped' ? 'Skipped' : 'Nobody marked';
+    return `<div class="pday"><div class="pday-head"><b>${dayLabel(date)}</b><span>${esc(summary)}${changed ? ' · not saved' : ''}</span></div>
+      <div class="pchips">${names.map((n) => `<button class="pchip ${cur[n] || ''}" data-pd="${date}" data-pn="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      ${changed ? `<button class="btn small psave" data-psave="${date}">Save ${dayLabel(date)}</button>` : ''}</div>`;
+  }).join('');
+}
+
 // ---------- render ----------
 
 function render() {
@@ -210,8 +256,8 @@ function render() {
     : '<li class="empty">Nothing yet today.</li>';
 
   const hist = [...d.days].filter((x) => x.Date < d.today).sort((a, b) => b.Date.localeCompare(a.Date)).slice(0, 20);
-  $('history').innerHTML = hist.length ? hist.map((x) => x.Status === 'skipped'
-    ? `<li><time>${dayLabel(x.Date)}</time><span class="skip">Skipped</span></li>`
+  $('history').innerHTML = hist.length ? hist.map((x) => x.Status !== 'met'
+    ? `<li><time>${dayLabel(x.Date)}</time><span class="skip">${{ skipped: 'Skipped', nochai: `Met (${(x.Present || '').split(',').filter(Boolean).length}), no chai recorded`, done: 'Closed, buyer not recorded' }[x.Status] || esc(x.Status)}</span></li>`
     : `<li><time>${dayLabel(x.Date)}</time><span><b>${esc(x.Buyer)}</b> bought${x['Turn Of'] && x['Turn Of'] !== x.Buyer ? ` <span class="hint">(${esc(x['Turn Of'])}'s turn)</span>` : ''}${x['Meet Time'] ? ` · ${pretty(x['Meet Time'])}` : ''}</span></li>`).join('')
     : '<li class="empty">No past days yet.</li>';
 
@@ -224,6 +270,8 @@ function render() {
     const po = [...pv.present, ...pv.queueBefore.filter((n) => !pv.present.includes(n))];
     $('pendingBuyers').innerHTML = po.map((n) => `<button class="buyer ${n === pv.turnOf ? 'turn' : ''}" data-buy="${esc(n)}" data-date="${pend}">${av(n)}${esc(n)}</button>`).join('');
   }
+
+  renderPast();
 
   // Close the day
   $('doneBtn').hidden = !!rolled;
@@ -293,6 +341,32 @@ document.addEventListener('click', (ev) => {
     const q = v.queueBefore.filter((x) => x !== n).concat(n);
     const next = q.find((x) => v.regular.has(x)) || q[0];
     return act({ action: 'buy', date: v.date, buyer: n, turnOf: v.turnOf, meetTime: v.agreed, present: v.present, amount: amt.replace(/[^\d.]/g, ''), by: ME, next }, `Saved. Next turn: ${next}`);
+  }
+  if (t.id === 'pastBtn') {
+    $('past').hidden = !$('past').hidden;
+    t.textContent = $('past').hidden ? '📅 Update past days' : 'Close past days';
+    renderPast();
+    return;
+  }
+  if (t.dataset.pd) {
+    const date = t.dataset.pd, n = t.dataset.pn;
+    const cur = { ...savedState(DATA, date), ...(EDITS[date] || {}) };
+    const next = { '': 'came', came: 'bought', bought: '' }[cur[n] || ''];
+    const e = EDITS[date] = EDITS[date] || {};
+    if (next === 'bought') Object.keys(cur).forEach((k) => { if (cur[k] === 'bought' && k !== n) e[k] = 'came'; });
+    e[n] = next;
+    renderPast();
+    return;
+  }
+  if (t.dataset.psave) {
+    const date = t.dataset.psave;
+    const cur = { ...savedState(DATA, date), ...(EDITS[date] || {}) };
+    const names = DATA.members.map((m) => m.Name);
+    const came = names.filter((n) => cur[n]);
+    const buyer = names.find((n) => cur[n] === 'bought') || '';
+    const turnOf = compute(DATA, date).queueBefore.find((n) => came.includes(n)) || '';
+    delete EDITS[date];
+    return act({ action: 'saveDay', date, came, buyer, turnOf, by: ME }, `Saved ${dayLabel(date)}`);
   }
   if (t.id === 'doneBtn') {
     const v = VIEW;

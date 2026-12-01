@@ -13,6 +13,7 @@ Same pattern as `roadtrip-liveroad`: a static web app (HTML/CSS/JS) with a Googl
 - **Meeting time.** The default is 6:00 PM. Anyone can propose another time, and others pick it ("Me too") or propose their own. The time with the most people behind it wins; on a tie, the most recent vote wins. People who said they can't come don't count.
 - **Whose turn.** The rotation is a line. Whoever pays moves to the back. Today's turn goes to the first person in line who is coming or here, so someone who's absent keeps their place. Anyone can pay out of turn. The app records who paid, whose turn it was, and who's next.
 - **Done for today.** The button at the end closes the day for everyone and moves the app to tomorrow, so people can already say if they're coming. At 7:30 PM (`Day Ends` in Settings) the app moves on by itself. If people came but nobody recorded who paid, the next day shows a card asking who bought.
+- **Update past days.** Under Past days, anyone can fix the last 10 days. Tap a name once = came, twice = bought chai, three times = didn't come, then Save. The rotation recomputes from these.
 - **Skipped days.** After 7 PM, if nobody has responded, a trigger marks the day as skipped. The rotation doesn't change. A later check-in brings the day back.
 - **Notifications.** Every update goes to an [ntfy](https://ntfy.sh) topic: check-ins, time proposals, who paid, and skipped days. Install the free ntfy app and subscribe to get push notifications even when the app is closed. While the app is open, it also shows in-app and browser notifications.
 

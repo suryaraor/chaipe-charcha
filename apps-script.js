@@ -67,6 +67,7 @@ function doPost(e) {
       case 'buy': return withLock(() => recordBuy(p));
       case 'setPlace': return withLock(() => setPlace(p));
       case 'done': return withLock(() => closeToday(p));
+      case 'saveDay': return withLock(() => saveDay(p));
       default: return { success: false, error: 'Unknown action' };
     }
   });
@@ -119,7 +120,10 @@ function sheet(name) {
     MIGRATED[name] = true;
     if (name === 'Settings') {
       const keys = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((x) => String(x[0]).trim()) : [];
-      SEED_SETTINGS.filter((x) => keys.indexOf(x[0]) < 0).forEach((x) => sh.appendRow(x));
+      SEED_SETTINGS.filter((x) => keys.indexOf(x[0]) < 0).forEach((x) => {
+        const n = sh.getLastRow() + 1;
+        sh.getRange(n, 1, 1, 3).setNumberFormat('@').setValues([x]);
+      });
     }
   }
   return sh;
@@ -162,7 +166,13 @@ function settings() {
   const sh = sheet('Settings');
   const o = {};
   const last = sh.getLastRow();
-  if (last >= 2) sh.getRange(2, 1, last - 1, 2).getValues().forEach((r) => { if (r[0]) o[String(r[0]).trim()] = String(r[1]).trim(); });
+  const vals = last >= 2 ? sh.getRange(2, 1, last - 1, 2).getValues() : [];
+  const tzRow = vals.find((r) => String(r[0]).trim() === 'Time Zone');
+  const tz = (tzRow && String(tzRow[1]).trim()) || 'America/Chicago';
+  vals.forEach((r) => {
+    if (!r[0]) return;
+    o[String(r[0]).trim()] = r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'HH:mm') : String(r[1]).trim();
+  });
   SETTINGS_CACHE = o;
   return o;
 }
@@ -173,7 +183,7 @@ function setSetting(key, value) {
   const keys = last >= 2 ? sh.getRange(2, 1, last - 1, 1).getValues().map((r) => String(r[0]).trim()) : [];
   const i = keys.indexOf(key);
   if (i >= 0) sh.getRange(i + 2, 2).setNumberFormat('@').setValue(String(value));
-  else sh.appendRow([key, String(value), '']);
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setNumberFormat('@').setValues([[key, String(value), '']]);
   SETTINGS_CACHE = null;
 }
 
@@ -295,6 +305,32 @@ function closeToday(p) {
   const s = settings();
   push(`${p.by || 'Someone'} closed today's chai. See you tomorrow at ${pretty(s['Default Time'] || '18:00')} ☕`, 'Done for today', 'low');
   return { success: true, today: today() };
+}
+
+// "Update past days": anyone can confirm who came on a day and who bought
+function saveDay(p) {
+  const date = String(p.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { success: false, error: 'Bad date' };
+  if (date > calToday()) return { success: false, error: 'That day has not happened yet' };
+  const names = memberNames();
+  const came = (p.came || []).map(String).filter((n) => names.indexOf(n) >= 0);
+  const buyer = names.indexOf(String(p.buyer || '')) >= 0 ? String(p.buyer) : '';
+  if (buyer && came.indexOf(buyer) < 0) came.push(buyer);
+  const sh = sheet('Days');
+  const all = rows('Days');
+  const i = all.findIndex((d) => d.Date === date);
+  const old = i >= 0 ? all[i] : {};
+  const row = {
+    Date: date,
+    Status: buyer ? 'met' : came.length ? 'nochai' : 'skipped',
+    'Meet Time': old['Meet Time'] || '', Buyer: buyer, 'Turn Of': buyer ? (p.turnOf || '') : '',
+    Amount: buyer && old.Buyer === buyer ? old.Amount || '' : '', Present: came.join(', '),
+    'Recorded By': p.by || '', 'Recorded At': new Date().toISOString(), Closed: old.Closed || (date < calToday() ? 'yes' : ''),
+  };
+  const values = [TABS.Days.map((k) => String(row[k] === undefined ? '' : row[k]))];
+  if (i >= 0) sh.getRange(i + 2, 1, 1, TABS.Days.length).setNumberFormat('@').setValues(values);
+  else append('Days', row);
+  return { success: true };
 }
 
 function setPlace(p) {
