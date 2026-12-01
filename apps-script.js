@@ -68,6 +68,7 @@ function doPost(e) {
       case 'setPlace': return withLock(() => setPlace(p));
       case 'done': return withLock(() => closeToday(p));
       case 'saveDay': return withLock(() => saveDay(p));
+      case 'mark': return withLock(() => markPerson(p));
       default: return { success: false, error: 'Unknown action' };
     }
   });
@@ -256,7 +257,7 @@ function addEvent(p) {
       if (t < (s['Auto From'] || '15:00') || t > (s['Auto Until'] || '22:00')) return { success: true, ignored: 'outside check-in hours' };
     }
   }
-  append('Events', { At: new Date().toISOString(), Date: date, Name: name, Type: type, Value: value, Source: p.source || 'tap', Note: p.note || '' });
+  append('Events', { At: new Date().toISOString(), Date: date, Name: name, Type: type, Value: value, Source: p.source || 'tap', Note: p.note || (p.by && p.by !== name ? 'by ' + p.by : '') });
   if (closed && type !== 'undo') reopenDay(date);
 
   const msg = {
@@ -267,8 +268,40 @@ function addEvent(p) {
     accept: `${name} is fine with ${pretty(value)}`,
     undo: '',
   }[type];
-  if (msg) push(msg, type === 'propose' ? 'Time change' : 'Chai pe Charcha', type === 'propose' ? 'high' : 'default');
+  const byNote = p.by && p.by !== name && msg ? ` (marked by ${p.by})` : '';
+  if (msg && !p.quiet) push(msg + byNote, type === 'propose' ? 'Time change' : 'Chai pe Charcha', type === 'propose' ? 'high' : 'default');
   return { success: true };
+}
+
+// One tap on the main screen: set a person's state for today (none / coming / bought / cant). Anyone can mark anyone.
+function markPerson(p) {
+  const name = String(p.name || '').trim();
+  const state = String(p.state || '');
+  if (memberNames().indexOf(name) < 0) return { success: false, error: 'Unknown member: ' + name };
+  if (['none', 'coming', 'bought', 'cant'].indexOf(state) < 0) return { success: false, error: 'Unknown state' };
+  const date = today();
+  let cur = '';
+  rows('Events').filter((e) => e.Date === date && e.Name === name).sort((a, b) => a.At.localeCompare(b.At)).forEach((e) => {
+    if (e.Type === 'undo') cur = '';
+    else if (['coming', 'cant', 'here'].indexOf(e.Type) >= 0 && !(cur === 'here' && e.Type === 'coming')) cur = e.Type;
+  });
+  const all = rows('Days');
+  const i = all.findIndex((d) => d.Date === date);
+  if (state !== 'bought' && i >= 0 && all[i].Status === 'met' && all[i].Buyer === name) {
+    const sh = sheet('Days');
+    if (/^yes$/i.test(all[i].Closed)) {
+      const row = Object.assign({}, all[i], { Status: 'done', Buyer: '', 'Turn Of': '', Amount: '' });
+      sh.getRange(i + 2, 1, 1, TABS.Days.length).setNumberFormat('@').setValues([TABS.Days.map((k) => String(row[k] || ''))]);
+    } else sh.deleteRow(i + 2);
+  }
+  const by = p.by || '';
+  if (state === 'none') return cur ? addEvent({ name, type: 'undo', by }) : { success: true };
+  if (state === 'cant') return cur === 'cant' ? { success: true } : addEvent({ name, type: 'cant', by });
+  if (cur !== 'coming' && cur !== 'here') addEvent({ name, type: 'coming', by, quiet: state === 'bought' });
+  if (state === 'coming') return { success: true };
+  const present = (p.present || []).map(String);
+  if (present.indexOf(name) < 0) present.push(name);
+  return recordBuy({ buyer: name, date, turnOf: p.turnOf || '', meetTime: p.meetTime || '', present, by, next: p.next || '' });
 }
 
 function recordBuy(p) {

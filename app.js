@@ -17,6 +17,8 @@ let VIEW = null;
 let busy = false;
 let geoWatch = null;
 let autoSentFor = '';
+const TAPS = {}; // name -> { state, timer }: taps waiting to be saved
+const CYCLE = { none: 'coming', coming: 'bought', bought: 'cant', cant: 'none' };
 const EDITS = {}; // past-day changes not saved yet: {date: {name: '' | 'came' | 'bought'}}
 
 const $ = (id) => document.getElementById(id);
@@ -176,53 +178,97 @@ function renderPast() {
   }).join('');
 }
 
+// ---------- today's ticks ----------
+
+function personState(v, n) {
+  if (TAPS[n] && TAPS[n].state) return TAPS[n].state;
+  const otherBuyerTapped = Object.keys(TAPS).some((o) => o !== n && TAPS[o].state === 'bought');
+  if (v.todayRow && v.todayRow.Status === 'met' && v.todayRow.Buyer === n) return otherBuyerTapped ? 'coming' : 'bought';
+  const st = v.status[n];
+  return st === 'here' || st === 'coming' ? 'coming' : st === 'cant' ? 'cant' : 'none';
+}
+
+function tapPerson(n) {
+  const v = VIEW;
+  const next = CYCLE[personState(v, n)];
+  const t = TAPS[n] = TAPS[n] || {};
+  t.state = next;
+  // Only one buyer a day: whoever was the buyer goes back to plain "coming"
+  if (next === 'bought') v.names.forEach((o) => { if (o !== n && TAPS[o] && TAPS[o].state === 'bought') TAPS[o].state = 'coming'; });
+  clearTimeout(t.timer);
+  t.timer = setTimeout(() => saveTap(n), 1200); // wait for double/triple taps, then save once
+  render();
+}
+
+async function saveTap(n) {
+  const t = TAPS[n];
+  if (!t || !t.state) return;
+  if (busy) { t.timer = setTimeout(() => saveTap(n), 500); return; }
+  const v = VIEW;
+  const state = t.state;
+  const body = { action: 'mark', name: n, state, by: ME };
+  if (state === 'bought') {
+    const present = v.names.filter((o) => o === n || ['coming', 'bought'].includes(personState(v, o)));
+    const turnOf = v.queueBefore.find((o) => present.includes(o)) || v.turnOf;
+    const q = v.queueBefore.filter((o) => o !== n).concat(n);
+    Object.assign(body, { present, turnOf, meetTime: v.agreed, next: q.find((o) => v.regular.has(o)) || q[0] });
+  }
+  busy = true;
+  try {
+    await post(body);
+    if (TAPS[n] === t && t.state === state) delete TAPS[n];
+    await refresh();
+  } catch (e) {
+    delete TAPS[n];
+    toast('Could not save: ' + e.message);
+    render();
+  } finally { busy = false; }
+}
+
 // ---------- render ----------
 
 function render() {
   const d = DATA, v = VIEW = compute(DATA);
   const { s, tz } = v;
-  $('dateLine').textContent = new Date(d.today + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   $('meBtn').textContent = initials(ME);
   $('meBtn').style.background = `hsl(${hue(ME)} 45% 42%)`;
   $('meBtn').style.color = '#fff';
-  $('placeName').textContent = s['Place Name'] || 'the restaurant';
   const rolled = d.calendarToday && d.today > d.calendarToday;
-  $('placeName').parentElement.firstChild.textContent = rolled ? 'Tomorrow at ' : 'Today at ';
-
-  // Hero
-  $('meetTime').textContent = pretty(v.agreed);
-  const votesFor = (v.tally[v.agreed] || { names: [] }).names;
-  $('meetNote').textContent = v.agreed === v.def && !votesFor.length ? 'Usual time' : `Agreed by ${votesFor.join(', ') || 'default'}`;
   const met = v.todayRow && v.todayRow.Status === 'met';
   const skipped = v.todayRow && v.todayRow.Status === 'skipped';
-  const heroName = met ? v.todayRow.Buyer : v.turnOf;
-  $('turnAv').outerHTML = `<div class="avatar big-av" id="turnAv" style="background:hsl(${hue(heroName)} 45% 42%)">${esc(initials(heroName))}</div>`;
-  $('turnName').textContent = heroName + (heroName === ME ? ' (you)' : '');
-  document.querySelector('.turn .label').textContent = met ? 'Paid today' : 'Chai is on';
+
+  // Top: date, time, whose turn
+  $('dayTitle').innerHTML = esc(new Date(d.today + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))
+    + (rolled ? ' <span class="tomorrow-tag">tomorrow</span>' : '');
+  $('meetTime').textContent = pretty(v.agreed);
+  $('placeName').textContent = s['Place Name'] || 'the restaurant';
+  const votesFor = (v.tally[v.agreed] || { names: [] }).names;
+  $('meetNote').textContent = v.agreed === v.def && !votesFor.length ? 'usual time' : `agreed by ${votesFor.join(', ') || 'default'}`;
+  $('turnLine').innerHTML = met
+    ? `☕ ${esc(v.todayRow.Buyer)} bought today<small>${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? esc(v.todayRow['Turn Of']) + "'s turn · " : ''}next turn: ${esc(v.nextUp)}</small>`
+    : `☕ ${esc(v.turnOf)}'s turn today${v.turnOf === ME ? ' (you)' : ''}`;
 
   const banner = $('banner');
   const anyReply = v.evs.some((e) => e.Type !== 'undo' && e.Type !== 'cant');
   const now = nowIn(tz);
   let b = null;
-  if (rolled && !v.evs.length) b = ['', `Today's chai is closed. This is tomorrow's plan, so you can already say if you're coming.`];
-  else if (skipped) b = ['warn', 'Skipped: nobody responded by ' + pretty(s['Skip After'] || '19:00') + '. Tap "I\'m coming" to bring today back.'];
-  else if (met) b = ['ok', `${v.todayRow.Buyer} bought chai${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? ` (${v.todayRow['Turn Of']}'s turn)` : ''}. Next turn: ${v.nextUp}.`];
+  if (rolled && !v.evs.length) b = ['', "Today's chai is closed. This is tomorrow's plan."];
+  else if (skipped) b = ['warn', 'Skipped: nobody responded by ' + pretty(s['Skip After'] || '19:00') + '. Tap a name to bring today back.'];
   else if (!anyReply && now >= (s['Skip After'] || '19:00')) b = ['warn', 'No one has responded yet, so today will be marked skipped.'];
-  else if (!v.present.length) b = ['', `Nobody has confirmed yet. If ${v.turnOf} comes, it's their turn.`];
-  else if (!v.present.includes(v.turnOf)) b = ['', `${v.turnOf} is up, if they come.`];
   banner.hidden = !b;
   if (b) { banner.className = 'banner ' + b[0]; banner.textContent = b[1]; }
 
-  // My buttons
-  document.querySelectorAll('.act').forEach((btn) => btn.classList.toggle('on', v.status[ME] === btn.dataset.type));
-
-  // People
+  // The names, each with its tick
   $('people').innerHTML = v.names.map((n) => {
-    const st = v.status[n];
-    const lastHere = [...v.evs].reverse().find((e) => e.Name === n && e.Type === st);
-    const pill = { here: 'Here', coming: 'Coming', cant: "Can't come" }[st] || 'No reply';
-    const when = lastHere ? clock(lastHere.At, tz) + (lastHere.Source && lastHere.Source !== 'tap' ? ' · auto' : '') : (v.regular.has(n) ? '' : 'Sometimes joins');
-    return `<li>${av(n, st ? '' : 'dim')}<span class="nm">${esc(n)}${n === ME ? ' (you)' : ''}<small>${esc(when)}</small></span>${n === v.turnOf && !met ? '<span class="pill">☕ turn</span>' : ''}<span class="pill ${st || ''}">${pill}</span></li>`;
+    const st = personState(v, n);
+    const saving = TAPS[n] && TAPS[n].state !== undefined;
+    const ev = [...v.evs].reverse().find((e) => e.Name === n && e.Type === v.status[n]);
+    const sub = st === 'bought' ? 'bought chai' : st === 'coming' ? (v.status[n] === 'here' ? 'here' + (ev ? ' · ' + clock(ev.At, tz) : '') : 'coming')
+      : st === 'cant' ? 'not coming' : (v.regular.has(n) ? '' : 'sometimes joins');
+    const tick = { none: '✓', coming: '✓', bought: '✓✓', cant: '✓' }[st];
+    return `<li><button class="name-row ${saving ? 'saving' : ''}" data-person="${esc(n)}">
+      ${av(n, st === 'none' || st === 'cant' ? 'dim' : '')}<span class="nm">${esc(n)}${n === ME ? ' (you)' : ''}<small>${n === v.turnOf && !met ? `<b>☕ turn</b>${sub ? ' · ' : ''}` : ''}${esc(sub)}</small></span>
+      <span class="tick ${st}" aria-label="${esc(sub || 'not marked')}">${tick}</span></button></li>`;
   }).join('');
 
   // Time slots
@@ -236,13 +282,6 @@ function render() {
   }).join('');
   if (!$('proposeTime').value) $('proposeTime').value = v.agreed;
 
-  // Buyers: people present first, the person whose turn it is highlighted
-  const order = [...v.present, ...v.queueBefore.filter((n) => !v.present.includes(n))];
-  $('buyers').innerHTML = order.map((n) => `<button class="buyer ${n === v.turnOf ? 'turn' : ''}" data-buy="${esc(n)}">${av(n)}${esc(n)}</button>`).join('');
-  $('buyers').hidden = !!met;
-  $('buyHint').hidden = !!met;
-  $('bought').hidden = !met;
-  if (met) $('bought').innerHTML = `<span>☕ ${esc(v.todayRow.Buyer)} paid${v.todayRow.Amount ? ' $' + esc(v.todayRow.Amount) : ''}</span><button class="link" id="changeBuy">Change</button>`;
   $('queue').innerHTML = v.queue.map((n) => `<li>${esc(n)}${v.regular.has(n) ? '' : ' <small>(sometimes)</small>'}</li>`).join('');
 
   // Feed
@@ -326,6 +365,7 @@ async function act(body, okMsg) {
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button');
   if (!t) return;
+  if (t.dataset.person) return tapPerson(t.dataset.person);
   if (t.classList.contains('act')) {
     const type = t.dataset.type;
     if (VIEW && VIEW.status[ME] === type) return act({ action: 'event', name: ME, type: 'undo' }, 'Cleared');
@@ -377,7 +417,6 @@ document.addEventListener('click', (ev) => {
     if (!confirm(q)) return;
     return act({ action: 'done', date: v.date, by: ME }, 'Done for today. See you tomorrow ☕');
   }
-  if (t.id === 'changeBuy') { $('bought').hidden = true; $('buyers').hidden = false; $('buyHint').hidden = false; return; }
   if (t.dataset.copy) {
     const inp = $(t.dataset.copy);
     inp.select();

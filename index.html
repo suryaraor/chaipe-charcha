@@ -15,129 +15,103 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="cup">☕</span><div><h1>Chai pe Charcha</h1><p id="dateLine">…</p></div></div>
+  <div class="brand"><span class="cup">☕</span><div><h1>Chai pe Charcha</h1></div></div>
   <button id="meBtn" class="me" aria-label="Change who you are">?</button>
 </header>
 
 <main id="app" hidden>
-  <!-- Today -->
+  <!-- Today: date, time, whose turn -->
   <section class="card hero" id="hero">
-    <div class="hero-row">
-      <div>
-        <div class="label">Today at <span id="placeName">Desi Bites</span></div>
-        <div class="big" id="meetTime">6:00 PM</div>
-        <div class="sub" id="meetNote">Default time</div>
-      </div>
-      <div class="turn">
-        <div class="label">Chai is on</div>
-        <div class="avatar big-av" id="turnAv">?</div>
-        <div class="turn-name" id="turnName">…</div>
-      </div>
-    </div>
+    <div class="day-title" id="dayTitle">…</div>
+    <div class="big" id="meetTime">6:00 PM</div>
+    <div class="sub"><span id="placeName">Desi Bites</span> · <span id="meetNote">usual time</span></div>
+    <div class="turn-line" id="turnLine">…</div>
     <div class="banner" id="banner" hidden></div>
   </section>
 
-  <!-- A past day that still needs its buyer (e.g. the app moved on at 7:30 PM before anyone recorded it) -->
+  <!-- The six names: tap to cycle -->
+  <section class="card">
+    <ul class="names" id="people"></ul>
+    <p class="legend">Tap a name: <b class="tk g">✓</b> coming · <b class="tk g">✓✓</b> bought chai · <b class="tk r">✓</b> not coming · tap again to clear. Anyone can mark anyone.</p>
+  </section>
+
+  <!-- A past day that still needs its buyer -->
   <section class="card pending" id="pending" hidden>
     <h2 id="pendingTitle">Who bought chai yesterday?</h2>
     <p class="hint">Nobody recorded it before the day closed. Tap who paid so the rotation stays right.</p>
     <div class="buyers" id="pendingBuyers"></div>
   </section>
 
-  <!-- My actions -->
-  <section class="card">
-    <div class="actions" id="myActions">
-      <button class="act" data-type="coming"><span>👍</span>I'm coming</button>
-      <button class="act" data-type="here"><span>📍</span>I'm here</button>
-      <button class="act" data-type="cant"><span>🙅</span>Can't today</button>
-    </div>
-    <div class="geo" id="geoLine">
-      <label class="switch"><input type="checkbox" id="autoToggle"><span></span></label>
-      <span id="geoText">Auto check-in when I'm near the restaurant</span>
-    </div>
-  </section>
-
-  <!-- Who's in -->
-  <section class="card">
-    <h2>Who's in today</h2>
-    <ul class="people" id="people"></ul>
-  </section>
-
-  <!-- Time -->
-  <section class="card">
-    <h2>Meeting time</h2>
-    <ul class="slots" id="slots"></ul>
-    <form class="propose" id="proposeForm">
-      <input type="time" id="proposeTime" step="900" required aria-label="Proposed time">
-      <button type="submit" class="btn">Propose this time</button>
-    </form>
-  </section>
-
-  <!-- Tea -->
-  <section class="card">
-    <h2>Who bought chai today?</h2>
-    <p class="hint" id="buyHint">Tap the person who paid. Anyone can pay out of turn; the rotation adjusts.</p>
-    <div class="buyers" id="buyers"></div>
-    <div class="bought" id="bought" hidden></div>
-    <h3>Rotation</h3>
-    <ol class="queue" id="queue"></ol>
-    <p class="hint">Whoever pays goes to the back of the line. If the person whose turn it is doesn't come, they keep their place and the next person present pays.</p>
-  </section>
-
-  <!-- Activity and history -->
-  <section class="card">
-    <h2>Today's updates</h2>
-    <ul class="feed" id="feed"></ul>
-    <h3>Past days</h3>
-    <ul class="history" id="history"></ul>
-    <button class="btn ghost wide" id="pastBtn">📅 Update past days</button>
-    <div class="past" id="past" hidden>
-      <p class="hint">Tap a name to cycle: <b>once</b> = came ✓, <b>twice</b> = bought chai ☕, <b>three times</b> = didn't come. Then tap Save for that day. Anyone can fix any of the last 10 days.</p>
-      <div id="pastDays"></div>
-    </div>
-  </section>
-
-  <!-- Close the day -->
   <section class="card done-card" id="doneCard">
     <button class="btn wide done-btn" id="doneBtn">✅ We're done for today</button>
-    <p class="hint" id="doneHint">Closes today for everyone and moves the app to tomorrow. The app also moves on by itself at <span id="dayEnds">7:30 PM</span>.</p>
+    <p class="hint" id="doneHint">Closes today for everyone and moves the app to tomorrow.</p>
   </section>
 
-  <!-- Settings -->
-  <section class="card">
-    <details id="settings">
-      <summary>Settings and notifications</summary>
-      <div class="set">
-        <h4>Push notifications</h4>
-        <p class="hint">Updates (time changes, check-ins, who bought) come through the free <b>ntfy</b> app, so they arrive even when this page is closed.</p>
-        <ol class="steps">
-          <li>Install <b>ntfy</b> from the <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">App Store</a> or <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Play Store</a>.</li>
-          <li>Tap <a id="ntfyLink" href="#" target="_blank" rel="noopener">subscribe</a>, or add the topic <code id="ntfyTopic">…</code> in the app.</li>
-        </ol>
-        <button class="btn ghost" id="notifBtn">Also notify me in this browser</button>
+  <!-- Everything else -->
+  <details class="card more" id="more">
+    <summary>More: time, past days, rotation, settings</summary>
+
+    <div class="set">
+      <h4>Meeting time</h4>
+      <ul class="slots" id="slots"></ul>
+      <form class="propose" id="proposeForm">
+        <input type="time" id="proposeTime" step="900" required aria-label="Proposed time">
+        <button type="submit" class="btn">Propose</button>
+      </form>
+    </div>
+
+    <div class="set">
+      <div class="geo" id="geoLine">
+        <label class="switch"><input type="checkbox" id="autoToggle"><span></span></label>
+        <span id="geoText">Auto check-in when I'm near the restaurant</span>
       </div>
-      <div class="set">
-        <h4>Check in automatically, even with this page closed</h4>
-        <p class="hint">iPhone: Shortcuts › Automation › <b>Arrive</b> › pick the restaurant › Run Immediately › add <b>Get Contents of URL</b> with this link. Android: do the same with MacroDroid or Tasker (location trigger › HTTP request).</p>
-        <div class="copy"><input id="checkinUrl" readonly><button class="btn" data-copy="checkinUrl">Copy</button></div>
+    </div>
+
+    <div class="set">
+      <h4>Past days</h4>
+      <ul class="history" id="history"></ul>
+      <button class="btn ghost wide" id="pastBtn">📅 Update past days</button>
+      <div class="past" id="past" hidden>
+        <p class="hint">Tap a name to cycle: <b>once</b> = came ✓, <b>twice</b> = bought chai ☕, <b>three times</b> = didn't come. Then tap Save for that day.</p>
+        <div id="pastDays"></div>
       </div>
-      <div class="set">
-        <h4>Restaurant location</h4>
-        <p class="hint" id="placeLine">…</p>
-        <button class="btn ghost" id="setPlaceBtn">I'm at the restaurant: use my location</button>
-      </div>
-      <div class="set">
-        <h4>Invite the group</h4>
-        <p class="hint">Send this link so their phones connect to the same sheet. On iPhone, open it in Safari › Share › Add to Home Screen.</p>
-        <div class="copy"><input id="shareUrl" readonly><button class="btn" data-copy="shareUrl">Copy</button></div>
-      </div>
-      <div class="set">
-        <h4>Backend</h4>
-        <p class="hint">Apps Script web app URL (ends in /exec).</p>
-        <div class="copy"><input id="apiInput" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" id="apiSave">Save</button></div>
-      </div>
-    </details>
-  </section>
+    </div>
+
+    <div class="set">
+      <h4>Rotation</h4>
+      <ol class="queue" id="queue"></ol>
+      <p class="hint">Whoever pays goes to the back of the line. If the person whose turn it is doesn't come, they keep their place and the next person who's coming pays.</p>
+    </div>
+
+    <div class="set">
+      <h4>Today's updates</h4>
+      <ul class="feed" id="feed"></ul>
+    </div>
+
+    <div class="set">
+      <h4>Push notifications</h4>
+      <p class="hint">Install the free <b>ntfy</b> app (<a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a>, <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a>), then <a id="ntfyLink" href="#" target="_blank" rel="noopener">subscribe</a> to <code id="ntfyTopic">…</code>.</p>
+      <button class="btn ghost" id="notifBtn">Also notify me in this browser</button>
+    </div>
+    <div class="set">
+      <h4>Check in automatically with the app closed</h4>
+      <p class="hint">iPhone: Shortcuts › Automation › <b>Arrive</b> › the restaurant › Run Immediately › <b>Get Contents of URL</b> with this link. Android: MacroDroid or Tasker, location trigger › HTTP request.</p>
+      <div class="copy"><input id="checkinUrl" readonly><button class="btn" data-copy="checkinUrl">Copy</button></div>
+    </div>
+    <div class="set">
+      <h4>Restaurant location</h4>
+      <p class="hint" id="placeLine">…</p>
+      <button class="btn ghost" id="setPlaceBtn">I'm at the restaurant: use my location</button>
+    </div>
+    <div class="set">
+      <h4>Invite the group</h4>
+      <div class="copy"><input id="shareUrl" readonly><button class="btn" data-copy="shareUrl">Copy</button></div>
+    </div>
+    <div class="set">
+      <h4>Backend</h4>
+      <div class="copy"><input id="apiInput" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" id="apiSave">Save</button></div>
+    </div>
+  </details>
   <p class="foot"><span id="syncLine">…</span></p>
 </main>
 

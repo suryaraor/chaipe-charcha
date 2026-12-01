@@ -195,3 +195,32 @@ details summary { cursor: pointer; font-weight: 700; }
 .pchip.came::before { content: "✓ "; }
 .pchip.bought::before { content: "☕ "; }
 .psave { margin-top: 8px; }
+
+/* simple main screen */
+.hero { text-align: center; }
+.day-title { font-size: 18px; font-weight: 700; }
+.day-title .tomorrow-tag { font-size: 12px; }
+.hero .big { font-size: 46px; margin: 2px 0 0; }
+.turn-line { margin-top: 10px; font-size: 18px; font-weight: 700; color: var(--chai-deep); }
+.turn-line small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.names li + li { border-top: 1px solid var(--line); }
+.name-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 4px; background: none; border: 0; cursor: pointer;
+  text-align: left; user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.name-row:active { background: var(--chai-soft); border-radius: 10px; }
+.name-row .nm { flex: 1; font-size: 18px; font-weight: 600; }
+.name-row .nm small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.name-row .nm small b { color: var(--chai); font-weight: 700; }
+.tick { font-size: 26px; font-weight: 800; letter-spacing: -6px; min-width: 44px; text-align: right; padding-right: 6px; line-height: 1; }
+.tick.none { color: var(--line); }
+.tick.coming, .tick.bought { color: var(--green); }
+.tick.cant { color: var(--red); }
+.name-row.saving .tick { opacity: .55; }
+.legend { font-size: 13px; color: var(--muted); margin: 10px 0 0; text-align: center; }
+.tk { font-weight: 800; }
+.tk.g { color: var(--green); }
+.tk.r { color: var(--red); }
+.more summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+.more .set:first-of-type { margin-top: 10px; }
+.tick.bought, .tick.coming, .tick.cant, .tick.none { background: none; border: 0; padding: 0 6px 0 0; }

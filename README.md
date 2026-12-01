@@ -8,10 +8,10 @@ Same pattern as `roadtrip-liveroad`: a static web app (HTML/CSS/JS) with a Googl
 
 ## What it does
 
-- **Check in.** Tap *I'm coming* to confirm early, *I'm here* when you arrive, or *Can't today*. Tap your choice again to clear it.
+- **One simple screen.** The top shows the date, the meeting time and whose turn it is. Below are all the names. Anyone can tap anyone's name: once = coming (green ✓), twice = bought chai (green ✓✓), three times = not coming (red ✓), four times = back to not marked (grey ✓). Everything else is under **More**.
 - **Auto check-in.** Turn on the switch and the app checks you in when you're within 150 m of the restaurant, between 3 PM and 10 PM, while the app is open. To check in with the app closed, use the personal check-in link in Settings with an iPhone Shortcuts *Arrive* automation, or MacroDroid/Tasker on Android.
 - **Meeting time.** The default is 6:00 PM. Anyone can propose another time, and others pick it ("Me too") or propose their own. The time with the most people behind it wins; on a tie, the most recent vote wins. People who said they can't come don't count.
-- **Whose turn.** The rotation is a line. Whoever pays moves to the back. Today's turn goes to the first person in line who is coming or here, so someone who's absent keeps their place. Anyone can pay out of turn. The app records who paid, whose turn it was, and who's next.
+- **Whose turn.** The rotation is a line. Whoever pays moves to the back. Today's turn goes to the first person in line who is coming or here, so someone who's absent keeps their place. Anyone can pay out of turn (tap their name twice). The app records who paid, whose turn it was, and who's next.
 - **Done for today.** The button at the end closes the day for everyone and moves the app to tomorrow, so people can already say if they're coming. At 7:30 PM (`Day Ends` in Settings) the app moves on by itself. If people came but nobody recorded who paid, the next day shows a card asking who bought.
 - **Update past days.** Under Past days, anyone can fix the last 10 days. Tap a name once = came, twice = bought chai, three times = didn't come, then Save. The rotation recomputes from these.
 - **Skipped days.** After 7 PM, if nobody has responded, a trigger marks the day as skipped. The rotation doesn't change. A later check-in brings the day back.
