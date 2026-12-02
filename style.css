@@ -202,6 +202,21 @@ details summary { cursor: pointer; font-weight: 700; }
 .day-title .tomorrow-tag { font-size: 12px; }
 .hero .big { font-size: 46px; margin: 2px 0 0; }
 .turn-line { margin-top: 10px; font-size: 18px; font-weight: 700; color: var(--chai-deep); }
+.why { margin-top: 8px; font-size: 14px; }
+.why summary { cursor: pointer; color: var(--blue); font-weight: 600; font-size: 13px; list-style: none; }
+.why summary::-webkit-details-marker { display: none; }
+.why summary::before { content: "ⓘ "; }
+.why[open] summary { margin-bottom: 6px; }
+.why > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.why p { margin: 0 0 8px; line-height: 1.4; }
+.why-reason { background: var(--blue-soft); color: var(--ink); border-radius: 8px; padding: 6px 8px; }
+.why h4 { margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+.why-line { list-style: none; margin: 0 0 8px; padding: 0; }
+.why-line li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.why-line li:last-child { border-bottom: 0; }
+.why-line li span { color: var(--muted); font-size: 13px; }
+.why-line li.me b { color: var(--chai-deep); }
+.why-line li.me b::after { content: " ☕"; }
 .turn-line small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .names li + li { border-top: 1px solid var(--line); }
 .name-row {

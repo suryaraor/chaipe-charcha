@@ -227,6 +227,46 @@ async function saveTap(n) {
 
 // ---------- render ----------
 
+// The "why is it their turn?" box: the line in plain words, and why the turn landed where it did
+function whyTurn(d, v, met) {
+  const who = met ? v.nextUp : v.turnOf;
+  const line = met ? v.queue : v.queueBefore;
+  const last = {};
+  for (const day of d.days) {
+    if (day.Status !== 'met' || !day.Buyer) continue;
+    if (!met && day.Date >= v.date) continue;
+    if (!last[day.Buyer] || day.Date > last[day.Buyer]) last[day.Buyer] = day.Date;
+  }
+  const said = (n) => ({ here: 'is here', coming: 'is coming', cant: 'is not coming' }[v.status[n]])
+    || (v.regular.has(n) ? 'has not answered yet' : 'only comes sometimes');
+  const rows = line.map((n, i) => `<li class="${n === who ? 'me' : ''}"><b>${i + 1}. ${esc(n)}</b>`
+    + `<span>${last[n] ? 'last bought ' + dayLabel(last[n]) : 'has not bought yet'}${met ? '' : ' · ' + said(n)}</span></li>`).join('');
+  const ahead = line.slice(0, line.indexOf(who));
+  const names = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  let reason;
+  if (met) {
+    reason = `${esc(v.todayRow.Buyer)} bought today, so ${esc(v.todayRow.Buyer)} moved to the back of the line. `
+      + (ahead.length ? `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead but only ${ahead.length > 1 ? 'come' : 'comes'} sometimes, so ` : '')
+      + `${esc(who)} is next.`;
+  } else if (!ahead.length) {
+    reason = `${esc(who)} is at the front of the line, so it is ${esc(who)}'s turn.`;
+  } else if (v.present.length) {
+    reason = `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead in the line but ${ahead.length > 1 ? 'have' : 'has'} not said they are coming, so the turn goes to the first person in line who is coming: ${esc(who)}. `
+      + `Skipping a day does not lose your place.`;
+  } else {
+    reason = `Nobody has said they are coming yet, so this is the first person in line who usually comes and has not said "not coming". `
+      + `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead but ${ahead.length > 1 ? 'have' : 'has'} said not coming or only ${ahead.length > 1 ? 'come' : 'comes'} sometimes.`;
+  }
+  return {
+    q: met ? `Why is ${who} next?` : `Why is it ${who}'s turn?`,
+    html: `<p><b>How turns work:</b> we all stand in a line. The person at the front buys the chai. Whoever buys goes to the back of the line, and everyone else moves up one.</p>`
+      + `<p>If the person at the front is not coming that day, the next person in line who is coming buys instead. The one who skipped stays at the front for next time.</p>`
+      + `<p class="why-reason">${reason}</p>`
+      + `<h4>The line ${met ? 'for next time' : 'right now'}</h4><ol class="why-line">${rows}</ol>`
+      + `<p class="hint">People who have not bought yet keep the order of the members list.${met ? '' : ' The turn can change if someone ahead in the line says they are coming.'}</p>`,
+  };
+}
+
 function render() {
   const d = DATA, v = VIEW = compute(DATA);
   const { s, tz } = v;
@@ -247,6 +287,9 @@ function render() {
   $('turnLine').innerHTML = met
     ? `☕ ${esc(v.todayRow.Buyer)} bought today<small>${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? esc(v.todayRow['Turn Of']) + "'s turn · " : ''}next turn: ${esc(v.nextUp)}</small>`
     : `☕ ${esc(v.turnOf)}${v.turnOf === ME ? ' (you)' : ''}: ${rolled ? "tomorrow's" : "today's"} turn`;
+  const why = whyTurn(d, v, met);
+  $('turnWhyQ').textContent = why.q;
+  $('turnWhyBody').innerHTML = why.html;
 
   const banner = $('banner');
   const anyReply = v.evs.some((e) => e.Type !== 'undo' && e.Type !== 'cant');
