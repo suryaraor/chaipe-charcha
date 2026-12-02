@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chai Charcha">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -23,9 +23,10 @@
   <!-- Today: date, time, whose turn -->
   <section class="card hero" id="hero">
     <div class="day-title" id="dayTitle">…</div>
-    <div class="big" id="meetTime">6:00 PM</div>
-    <div class="sub"><span id="placeName">Desi Bites</span> · <span id="meetNote">usual time</span></div>
-    <div class="turn-line" id="turnLine">…</div>
+    <div class="turn-label" id="turnLabel">Today's turn</div>
+    <div class="big" id="turnBig">…</div>
+    <div class="turn-next" id="turnNext"></div>
+    <div class="sub meet"><b id="meetTime">6:00 PM</b> · <span id="placeName">Desi Bites</span> · <span id="meetNote">usual time</span></div>
     <details class="why" id="turnWhy"><summary id="turnWhyQ">Why is it their turn?</summary><div id="turnWhyBody"></div></details>
     <div class="banner" id="banner" hidden></div>
   </section>
@@ -140,6 +141,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

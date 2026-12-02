@@ -260,14 +260,25 @@ async function saveTap(n) {
 
 // The "why is it their turn?" box: the rule in plain words, and why the turn landed where it did
 const cupsText = (c) => `${c} free chai${c === 1 ? '' : 's'}`;
+// Who the turn is picked from: people coming, else regulars who haven't said no (after a buy: regulars)
+function turnPool(v, met) {
+  const line = met ? v.queue : v.queueBefore;
+  return met ? line.filter((n) => v.regular.has(n))
+    : v.present.length ? line.filter((n) => v.present.includes(n))
+    : line.filter((n) => v.regular.has(n) && v.status[n] !== 'cant');
+}
+// The next few after whoever's turn it is: the same group first, then anyone else who hasn't said no
+function nextInLine(v, met, who, k = 3) {
+  const line = met ? v.queue : v.queueBefore;
+  const pool = turnPool(v, met);
+  return [...pool, ...line.filter((n) => !pool.includes(n) && v.status[n] !== 'cant')].filter((n) => n !== who).slice(0, k);
+}
+
 function whyTurn(d, v, met) {
   const who = met ? v.nextUp : v.turnOf;
   const st = met ? v.stAfter : v.stBefore;
   const line = met ? v.queue : v.queueBefore;
-  // the group the turn was picked from: people coming, else regulars who haven't said no
-  const pool = met ? line.filter((n) => v.regular.has(n))
-    : v.present.length ? line.filter((n) => v.present.includes(n))
-    : line.filter((n) => v.regular.has(n) && v.status[n] !== 'cant');
+  const pool = turnPool(v, met);
   const out = (n) => pool.includes(n) ? ''
     : met || !v.present.length ? (v.status[n] === 'cant' ? 'not coming' : 'not regular')
     : v.status[n] === 'cant' ? 'not coming' : 'no reply';
@@ -301,9 +312,13 @@ function render() {
   $('placeName').textContent = s['Place Name'] || 'the restaurant';
   const votesFor = (v.tally[v.agreed] || { names: [] }).names;
   $('meetNote').textContent = v.agreed === v.def && !votesFor.length ? 'usual time' : `agreed by ${votesFor.join(', ') || 'default'}`;
-  $('turnLine').innerHTML = met
-    ? `☕ ${esc(v.todayRow.Buyer)} bought today<small>${v.todayRow['Turn Of'] && v.todayRow['Turn Of'] !== v.todayRow.Buyer ? esc(v.todayRow['Turn Of']) + "'s turn · " : ''}next turn: ${esc(v.nextUp)}</small>`
-    : `☕ ${esc(v.turnOf)}${v.turnOf === ME ? ' (you)' : ''}: ${rolled ? "tomorrow's" : "today's"} turn`;
+  // Whose turn, big, with their free-chai count; the next three under it
+  const who = met ? v.nextUp : v.turnOf;
+  const st = met ? v.stAfter : v.stBefore;
+  $('turnLabel').textContent = met ? `${v.todayRow.Buyer} bought today · next turn` : rolled ? "Tomorrow's turn" : "Today's turn";
+  $('turnBig').innerHTML = `☕ ${esc(who)}${who === ME ? ' <span class="you">(you)</span>' : ''} <span class="cnt">(${st[who] ? st[who].cups : 0})</span>`;
+  const then = nextInLine(v, met, who);
+  $('turnNext').textContent = then.length ? 'Then: ' + then.map((n) => `${n} (${st[n].cups})`).join(' · ') : '';
   const why = whyTurn(d, v, met);
   $('turnWhyQ').textContent = why.q;
   $('turnWhyBody').innerHTML = why.html;

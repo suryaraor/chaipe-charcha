@@ -200,8 +200,13 @@ details summary { cursor: pointer; font-weight: 700; }
 .hero { text-align: center; }
 .day-title { font-size: 18px; font-weight: 700; }
 .day-title .tomorrow-tag { font-size: 12px; }
-.hero .big { font-size: 46px; margin: 2px 0 0; }
-.turn-line { margin-top: 10px; font-size: 18px; font-weight: 700; color: var(--chai-deep); }
+.hero .big { font-size: 40px; margin: 0; overflow-wrap: anywhere; color: var(--chai-deep); }
+.hero .big .cnt { font-size: .55em; font-weight: 600; color: var(--muted); }
+.hero .big .you { font-size: .45em; font-weight: 600; color: var(--muted); }
+.turn-label { margin-top: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.turn-next { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.sub.meet { margin-top: 10px; font-size: 14px; }
+.sub.meet b { color: var(--ink); font-size: 16px; }
 .why { margin-top: 8px; font-size: 14px; }
 .why summary { cursor: pointer; color: var(--blue); font-weight: 600; font-size: 13px; list-style: none; }
 .why summary::-webkit-details-marker { display: none; }
@@ -219,7 +224,6 @@ details summary { cursor: pointer; font-weight: 700; }
 .why-line .cups { color: var(--ink); }
 .why-line li.out { opacity: .55; }
 .why-line li.me > b::after { content: " ☕"; }
-.turn-line small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .names li + li { border-top: 1px solid var(--line); }
 .name-row {
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 4px; background: none; border: 0; cursor: pointer;
