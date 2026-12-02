@@ -215,8 +215,9 @@ details summary { cursor: pointer; font-weight: 700; }
 .why-line li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .why-line li:last-child { border-bottom: 0; }
 .why-line li span { color: var(--muted); font-size: 13px; }
-.why-line li.me b { color: var(--chai-deep); }
-.why-line li.me b::after { content: " ☕"; }
+.why-line li.me > b { color: var(--chai-deep); }
+.why-line .cups { color: var(--ink); }
+.why-line li.me > b::after { content: " ☕"; }
 .turn-line small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .names li + li { border-top: 1px solid var(--line); }
 .name-row {

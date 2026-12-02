@@ -66,6 +66,32 @@ async function post(body) {
 
 // ---------- the day's state, worked out from the sheet ----------
 
+// Chai-based turns: each person's count of days they had chai that someone else paid for,
+// since they last paid. Buying resets your count to 0. Days before `until` only; `extra` is a
+// purchase not saved yet (to work out who is next).
+function standings(days, names, until, extra) {
+  const st = {};
+  names.forEach((n, i) => { st[n] = { cups: 0, last: '', order: i }; });
+  const list = days.filter((x) => !until || x.Date < until).sort((a, b) => a.Date.localeCompare(b.Date));
+  if (extra) list.push(extra);
+  for (const day of list) {
+    if (day.Status !== 'met' || !day.Buyer) continue;
+    const came = (day.Present || '').split(',').map((x) => x.trim()).filter(Boolean);
+    for (const n of came) if (st[n] && n !== day.Buyer) st[n].cups++;
+    if (st[day.Buyer]) { st[day.Buyer].cups = 0; st[day.Buyer].last = day.Date; }
+  }
+  return st;
+}
+// Most chai since last paying goes first; ties: whoever paid longest ago (never = first), then member order
+const byTurn = (st) => (a, b) => st[b].cups - st[a].cups || st[a].last.localeCompare(st[b].last) || st[a].order - st[b].order;
+const turnOrder = (st, names) => [...names].sort(byTurn(st));
+// Who is next if `buyer` pays on v.date with these people there
+function nextAfter(v, buyer, present) {
+  const st = standings(DATA.days, v.names, v.date, { Date: v.date, Status: 'met', Buyer: buyer, Present: present.join(', ') });
+  const q = turnOrder(st, v.names);
+  return q.find((o) => v.regular.has(o)) || q[0];
+}
+
 function compute(d, date = d.today) {
   const s = d.settings || {};
   const tz = s['Time Zone'] || 'America/Chicago';
@@ -99,19 +125,11 @@ function compute(d, date = d.today) {
   if (ranked.length) agreed = ranked[0][0];
   const slots = [...new Set([def, ...Object.keys(proposedBy), ...Object.keys(tally)])].sort();
 
-  // Rotation: start from the member order; whoever pays moves to the back
-  const replay = (until) => {
-    const q = [...names];
-    for (const day of [...d.days].sort((a, b) => a.Date.localeCompare(b.Date))) {
-      if (until && day.Date >= until) break;
-      if (day.Status !== 'met' || !q.includes(day.Buyer)) continue;
-      q.splice(q.indexOf(day.Buyer), 1);
-      q.push(day.Buyer);
-    }
-    return q;
-  };
-  const queue = replay();
-  const queueBefore = replay(date); // the line as it stood that morning, so the day's turn stays right after someone pays
+  // Turn order: most chai since last paying first (see standings)
+  const stAfter = standings(d.days, names);
+  const stBefore = standings(d.days, names, date); // as it stood that morning, so the day's turn stays right after someone pays
+  const queue = turnOrder(stAfter, names);
+  const queueBefore = turnOrder(stBefore, names);
   const todayRow = d.days.find((x) => x.Date === date);
   const present = names.filter((n) => status[n] === 'here' || status[n] === 'coming');
   const turnFrom = (q) => q.find((n) => present.includes(n))
@@ -119,7 +137,7 @@ function compute(d, date = d.today) {
   const turnOf = todayRow && todayRow.Status === 'met' && todayRow['Turn Of'] ? todayRow['Turn Of'] : turnFrom(queueBefore);
   const nextUp = queue.find((n) => regular.has(n)) || queue[0];
 
-  return { date, s, tz, def, names, regular, evs, status, votes, tally, proposedBy, agreed, slots, queue, queueBefore, todayRow, present, turnOf, nextUp };
+  return { date, s, tz, def, names, regular, evs, status, votes, tally, proposedBy, agreed, slots, queue, queueBefore, stBefore, stAfter, todayRow, present, turnOf, nextUp };
 }
 
 // The latest earlier day (within 3 days) where people came but nobody recorded who paid
@@ -210,8 +228,7 @@ async function saveTap(n) {
   if (state === 'bought') {
     const present = v.names.filter((o) => o === n || ['coming', 'bought'].includes(personState(v, o)));
     const turnOf = v.queueBefore.find((o) => present.includes(o)) || v.turnOf;
-    const q = v.queueBefore.filter((o) => o !== n).concat(n);
-    Object.assign(body, { present, turnOf, meetTime: v.agreed, next: q.find((o) => v.regular.has(o)) || q[0] });
+    Object.assign(body, { present, turnOf, meetTime: v.agreed, next: nextAfter(v, n, present) });
   }
   busy = true;
   try {
@@ -227,43 +244,36 @@ async function saveTap(n) {
 
 // ---------- render ----------
 
-// The "why is it their turn?" box: the line in plain words, and why the turn landed where it did
+// The "why is it their turn?" box: the rule in plain words, and why the turn landed where it did
+const cupsText = (c) => c === 1 ? '1 chai since paying' : `${c} chais since paying`;
 function whyTurn(d, v, met) {
   const who = met ? v.nextUp : v.turnOf;
+  const st = met ? v.stAfter : v.stBefore;
   const line = met ? v.queue : v.queueBefore;
-  const last = {};
-  for (const day of d.days) {
-    if (day.Status !== 'met' || !day.Buyer) continue;
-    if (!met && day.Date >= v.date) continue;
-    if (!last[day.Buyer] || day.Date > last[day.Buyer]) last[day.Buyer] = day.Date;
-  }
   const said = (n) => ({ here: 'is here', coming: 'is coming', cant: 'is not coming' }[v.status[n]])
-    || (v.regular.has(n) ? 'has not answered yet' : 'only comes sometimes');
-  const rows = line.map((n, i) => `<li class="${n === who ? 'me' : ''}"><b>${i + 1}. ${esc(n)}</b>`
-    + `<span>${last[n] ? 'last bought ' + dayLabel(last[n]) : 'has not bought yet'}${met ? '' : ' · ' + said(n)}</span></li>`).join('');
-  const ahead = line.slice(0, line.indexOf(who));
-  const names = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+    || (v.regular.has(n) ? 'has not answered yet' : 'comes sometimes');
+  const rows = line.map((n) => `<li class="${n === who ? 'me' : ''}"><b>${esc(n)}</b>`
+    + `<span><b class="cups">${st[n].cups}</b> · ${st[n].last ? 'last paid ' + dayLabel(st[n].last) : 'has not paid yet'}${met ? '' : ' · ' + said(n)}</span></li>`).join('');
+  // the group the turn was picked from
+  const pool = met ? line.filter((n) => v.regular.has(n))
+    : v.present.length ? line.filter((n) => v.present.includes(n))
+    : line.filter((n) => v.regular.has(n) && v.status[n] !== 'cant');
+  const top = st[who] ? st[who].cups : 0;
+  const tied = pool.filter((n) => n !== who && st[n].cups === top);
+  const tie = !tied.length ? ''
+    : ` ${esc(tied.join(', '))} ${tied.length > 1 ? 'have' : 'has'} the same count, so it goes to whoever paid longest ago${st[who].last ? '' : ' (' + esc(who) + ' has not paid yet)'}.`;
+  const has = `${esc(who)} has had <b>${top}</b> chai${top === 1 ? '' : 's'} paid by others since last paying`;
   let reason;
-  if (met) {
-    reason = `${esc(v.todayRow.Buyer)} bought today, so ${esc(v.todayRow.Buyer)} moved to the back of the line. `
-      + (ahead.length ? `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead but only ${ahead.length > 1 ? 'come' : 'comes'} sometimes, so ` : '')
-      + `${esc(who)} is next.`;
-  } else if (!ahead.length) {
-    reason = `${esc(who)} is at the front of the line, so it is ${esc(who)}'s turn.`;
-  } else if (v.present.length) {
-    reason = `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead in the line but ${ahead.length > 1 ? 'have' : 'has'} not said they are coming, so the turn goes to the first person in line who is coming: ${esc(who)}. `
-      + `Skipping a day does not lose your place.`;
-  } else {
-    reason = `Nobody has said they are coming yet, so this is the first person in line who usually comes and has not said "not coming". `
-      + `${esc(names(ahead))} ${ahead.length > 1 ? 'are' : 'is'} ahead but ${ahead.length > 1 ? 'have' : 'has'} said not coming or only ${ahead.length > 1 ? 'come' : 'comes'} sometimes.`;
-  }
+  if (met) reason = `${esc(v.todayRow.Buyer)} paid today, so ${esc(v.todayRow.Buyer)}'s count went back to 0. Among the regulars, ${has}, the most.${tie}`;
+  else if (v.present.length) reason = `Of the people coming today, ${has}, the most.${tie}`;
+  else reason = `Nobody has said they are coming yet. Of the regulars who have not said "not coming", ${has}, the most.${tie}`;
   return {
     q: met ? `Why is ${who} next?` : `Why is it ${who}'s turn?`,
-    html: `<p><b>How turns work:</b> we all stand in a line. The person at the front buys the chai. Whoever buys goes to the back of the line, and everyone else moves up one.</p>`
-      + `<p>If the person at the front is not coming that day, the next person in line who is coming buys instead. The one who skipped stays at the front for next time.</p>`
+    html: `<p><b>How turns work:</b> every day you have chai that someone else pays for, your count goes up by 1. When you pay, your count goes back to 0.</p>`
+      + `<p>Each day, of the people who come, the one with the <b>highest count</b> pays. So people who come often pay often, and people who come now and then pay now and then.</p>`
       + `<p class="why-reason">${reason}</p>`
-      + `<h4>The line ${met ? 'for next time' : 'right now'}</h4><ol class="why-line">${rows}</ol>`
-      + `<p class="hint">People who have not bought yet keep the order of the members list.${met ? '' : ' The turn can change if someone ahead in the line says they are coming.'}</p>`,
+      + `<h4>Chai had since last paying</h4><ol class="why-line">${rows}</ol>`
+      + `<p class="hint">If two people have the same count, whoever paid longest ago goes first.${met ? '' : ' The turn can change as people say they are coming or not.'}</p>`,
   };
 }
 
@@ -325,7 +335,7 @@ function render() {
   }).join('');
   if (!$('proposeTime').value) $('proposeTime').value = v.agreed;
 
-  $('queue').innerHTML = v.queue.map((n) => `<li>${esc(n)}${v.regular.has(n) ? '' : ' <small>(sometimes)</small>'}</li>`).join('');
+  $('queue').innerHTML = v.queue.map((n) => `<li>${esc(n)} <small>· ${cupsText(v.stAfter[n].cups)}${v.regular.has(n) ? '' : ' · sometimes'}</small></li>`).join('');
 
   // Feed
   const say = (e) => ({
@@ -421,8 +431,7 @@ document.addEventListener('click', (ev) => {
     const when = t.dataset.date ? 'on ' + dayLabel(t.dataset.date) : 'today';
     const amt = prompt(`${n} bought chai ${when}${n !== v.turnOf ? ` (it was ${v.turnOf}'s turn)` : ''}.\nAmount in $ (optional):`, '');
     if (amt === null) return;
-    const q = v.queueBefore.filter((x) => x !== n).concat(n);
-    const next = q.find((x) => v.regular.has(x)) || q[0];
+    const next = nextAfter(v, n, v.present.includes(n) ? v.present : v.present.concat(n));
     return act({ action: 'buy', date: v.date, buyer: n, turnOf: v.turnOf, meetTime: v.agreed, present: v.present, amount: amt.replace(/[^\d.]/g, ''), by: ME, next }, `Saved. Next turn: ${next}`);
   }
   if (t.id === 'pastBtn') {
