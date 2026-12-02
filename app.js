@@ -259,35 +259,28 @@ async function saveTap(n) {
 // ---------- render ----------
 
 // The "why is it their turn?" box: the rule in plain words, and why the turn landed where it did
-const cupsText = (c) => c === 1 ? '1 chai since paying' : `${c} chais since paying`;
+const cupsText = (c) => `${c} free chai${c === 1 ? '' : 's'}`;
 function whyTurn(d, v, met) {
   const who = met ? v.nextUp : v.turnOf;
   const st = met ? v.stAfter : v.stBefore;
   const line = met ? v.queue : v.queueBefore;
-  const said = (n) => ({ here: 'is here', coming: 'is coming', cant: 'is not coming' }[v.status[n]])
-    || (v.regular.has(n) ? 'has not answered yet' : 'comes sometimes');
-  const rows = line.map((n) => `<li class="${n === who ? 'me' : ''}"><b>${esc(n)}</b>`
-    + `<span><b class="cups">${st[n].cups}</b> · ${st[n].last ? 'last paid ' + dayLabel(st[n].last) : 'has not paid yet'}${met ? '' : ' · ' + said(n)}</span></li>`).join('');
-  // the group the turn was picked from
+  // the group the turn was picked from: people coming, else regulars who haven't said no
   const pool = met ? line.filter((n) => v.regular.has(n))
     : v.present.length ? line.filter((n) => v.present.includes(n))
     : line.filter((n) => v.regular.has(n) && v.status[n] !== 'cant');
+  const out = (n) => pool.includes(n) ? ''
+    : met || !v.present.length ? (v.status[n] === 'cant' ? 'not coming' : 'not regular')
+    : v.status[n] === 'cant' ? 'not coming' : 'no reply';
+  const rows = line.map((n) => `<li class="${n === who ? 'me' : out(n) ? 'out' : ''}"><b>${esc(n)}</b><span>${out(n) ? out(n) + ' · ' : ''}<b class="cups">${st[n].cups}</b></span></li>`).join('');
   const top = st[who] ? st[who].cups : 0;
   const tied = pool.filter((n) => n !== who && st[n].cups === top);
-  const tie = !tied.length ? ''
-    : ` ${esc(tied.join(', '))} ${tied.length > 1 ? 'have' : 'has'} the same count, so it goes to whoever paid longest ago${st[who].last ? '' : ' (' + esc(who) + ' has not paid yet)'}.`;
-  const has = `${esc(who)} has had <b>${top}</b> chai${top === 1 ? '' : 's'} paid by others since last paying`;
-  let reason;
-  if (met) reason = `${esc(v.todayRow.Buyer)} paid today, so ${esc(v.todayRow.Buyer)}'s count went back to 0. Among the regulars, ${has}, the most.${tie}`;
-  else if (v.present.length) reason = `Of the people coming today, ${has}, the most.${tie}`;
-  else reason = `Nobody has said they are coming yet. Of the regulars who have not said "not coming", ${has}, the most.${tie}`;
+  const group = met ? 'regulars' : v.present.length ? 'people coming' : 'regulars';
   return {
     q: met ? `Why is ${who} next?` : `Why is it ${who}'s turn?`,
-    html: `<p><b>How turns work:</b> every day you have chai that someone else pays for, your count goes up by 1. When you pay, your count goes back to 0.</p>`
-      + `<p>Each day, of the people who come, the one with the <b>highest count</b> pays. So people who come often pay often, and people who come now and then pay now and then.</p>`
-      + `<p class="why-reason">${reason}</p>`
-      + `<h4>Chai had since last paying</h4><ol class="why-line">${rows}</ol>`
-      + `<p class="hint">If two people have the same count, whoever paid longest ago goes first.${met ? '' : ' The turn can change as people say they are coming or not.'}</p>`,
+    html: `<p>Whoever has had the most free chais since they last paid, pays.</p>`
+      + `<p class="why-reason"><b>${esc(who)}</b> has had <b>${top}</b>, the most of the ${group}.`
+      + (tied.length ? ` Tied with ${esc(tied.join(', '))}, but ${esc(who)} paid longer ago.` : '') + `</p>`
+      + `<ol class="why-line">${rows}</ol>`,
   };
 }
 

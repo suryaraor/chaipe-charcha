@@ -217,6 +217,7 @@ details summary { cursor: pointer; font-weight: 700; }
 .why-line li span { color: var(--muted); font-size: 13px; }
 .why-line li.me > b { color: var(--chai-deep); }
 .why-line .cups { color: var(--ink); }
+.why-line li.out { opacity: .55; }
 .why-line li.me > b::after { content: " ☕"; }
 .turn-line small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .names li + li { border-top: 1px solid var(--line); }
