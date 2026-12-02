@@ -232,6 +232,7 @@ details summary { cursor: pointer; font-weight: 700; }
 .name-row:active { background: var(--chai-soft); border-radius: 10px; }
 .name-row .nm { flex: 1; font-size: 18px; font-weight: 600; }
 .name-row .nm small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.name-row .cups-icons { font-size: 13px; letter-spacing: -1px; white-space: nowrap; vertical-align: 2px; }
 .name-row .nm small b { color: var(--chai); font-weight: 700; }
 .tick { font-size: 26px; font-weight: 800; letter-spacing: -6px; min-width: 44px; text-align: right; padding-right: 6px; line-height: 1; }
 .tick.none { color: var(--line); }

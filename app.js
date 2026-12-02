@@ -333,8 +333,10 @@ function render() {
   banner.hidden = !b;
   if (b) { banner.className = 'banner ' + b[0]; banner.textContent = b[1]; }
 
-  // The names, each with its tick
-  $('people').innerHTML = v.names.map((n) => {
+  // The names, most free chais first (same order as the turns), each with a cup per free chai and its tick
+  const cupsOf = (n) => st[n] ? st[n].cups : 0;
+  const cupIcons = (c) => !c ? '' : `<span class="cups-icons" aria-label="${c} free chai${c === 1 ? '' : 's'}">${c > 6 ? '☕×' + c : '☕'.repeat(c)}</span>`;
+  $('people').innerHTML = [...v.names].sort(byTurn(st)).map((n) => {
     const st = personState(v, n);
     const saving = TAPS[n] && TAPS[n].state !== undefined;
     const ev = [...v.evs].reverse().find((e) => e.Name === n && e.Type === v.status[n]);
@@ -342,7 +344,7 @@ function render() {
       : st === 'cant' ? 'not coming' : (v.regular.has(n) ? '' : 'sometimes joins');
     const tick = { none: '✓', coming: '✓', bought: '✓✓', cant: '✓' }[st];
     return `<li><button class="name-row ${saving ? 'saving' : ''}" data-person="${esc(n)}">
-      ${av(n, st === 'none' || st === 'cant' ? 'dim' : '')}<span class="nm">${esc(n)}${n === ME ? ' (you)' : ''}<small>${n === v.turnOf && !met ? `<b>☕ turn</b>${sub ? ' · ' : ''}` : ''}${esc(sub)}</small></span>
+      ${av(n, st === 'none' || st === 'cant' ? 'dim' : '')}<span class="nm">${esc(n)}${n === ME ? ' (you)' : ''} ${cupIcons(cupsOf(n))}<small>${n === who ? `<b>${met ? 'next turn' : 'turn to pay'}</b>${sub ? ' · ' : ''}` : ''}${esc(sub)}</small></span>
       <span class="tick ${st}" aria-label="${esc(sub || 'not marked')}">${tick}</span></button></li>`;
   }).join('');
 
