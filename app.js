@@ -69,14 +69,28 @@ async function post(body) {
 // Chai-based turns: each person's count of days they had chai that someone else paid for,
 // since they last paid. Buying resets your count to 0. Days before `until` only; `extra` is a
 // purchase not saved yet (to work out who is next).
-function standings(days, names, until, extra) {
+// Who came on a saved day: the row's Present list, then any taps made after the row was saved
+// (someone marked "coming" a minute after the buy was recorded still counts).
+function cameOn(day, events) {
+  const came = new Set((day.Present || '').split(',').map((x) => x.trim()).filter(Boolean));
+  const after = (events || []).filter((e) => e.Date === day.Date && (!day['Recorded At'] || e.At > day['Recorded At']))
+    .sort((a, b) => a.At.localeCompare(b.At));
+  for (const e of after) {
+    if (e.Type === 'coming' || e.Type === 'here') came.add(e.Name);
+    else if (e.Type === 'cant' || e.Type === 'undo') came.delete(e.Name);
+  }
+  if (day.Buyer) came.add(day.Buyer);
+  return [...came];
+}
+
+function standings(days, names, until, extra, events) {
   const st = {};
   names.forEach((n, i) => { st[n] = { cups: 0, last: '', order: i }; });
   const list = days.filter((x) => !until || x.Date < until).sort((a, b) => a.Date.localeCompare(b.Date));
   if (extra) list.push(extra);
   for (const day of list) {
     if (day.Status !== 'met' || !day.Buyer) continue;
-    const came = (day.Present || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const came = cameOn(day, events);
     for (const n of came) if (st[n] && n !== day.Buyer) st[n].cups++;
     if (st[day.Buyer]) { st[day.Buyer].cups = 0; st[day.Buyer].last = day.Date; }
   }
@@ -87,7 +101,7 @@ const byTurn = (st) => (a, b) => st[b].cups - st[a].cups || st[a].last.localeCom
 const turnOrder = (st, names) => [...names].sort(byTurn(st));
 // Who is next if `buyer` pays on v.date with these people there
 function nextAfter(v, buyer, present) {
-  const st = standings(DATA.days, v.names, v.date, { Date: v.date, Status: 'met', Buyer: buyer, Present: present.join(', ') });
+  const st = standings(DATA.days, v.names, v.date, { Date: v.date, Status: 'met', Buyer: buyer, Present: present.join(', ') }, DATA.events);
   const q = turnOrder(st, v.names);
   return q.find((o) => v.regular.has(o)) || q[0];
 }
@@ -126,8 +140,8 @@ function compute(d, date = d.today) {
   const slots = [...new Set([def, ...Object.keys(proposedBy), ...Object.keys(tally)])].sort();
 
   // Turn order: most chai since last paying first (see standings)
-  const stAfter = standings(d.days, names);
-  const stBefore = standings(d.days, names, date); // as it stood that morning, so the day's turn stays right after someone pays
+  const stAfter = standings(d.days, names, '', null, d.events);
+  const stBefore = standings(d.days, names, date, null, d.events); // as it stood that morning, so the day's turn stays right after someone pays
   const queue = turnOrder(stAfter, names);
   const queueBefore = turnOrder(stBefore, names);
   const todayRow = d.days.find((x) => x.Date === date);
@@ -168,7 +182,7 @@ function savedState(d, date) {
   const row = d.days.find((x) => x.Date === date);
   const st = {};
   if (row && (row.Present || row.Buyer || row.Status === 'skipped')) {
-    (row.Present || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((n) => { st[n] = 'came'; });
+    cameOn(row, d.events).forEach((n) => { st[n] = 'came'; });
     if (row.Buyer) st[row.Buyer] = 'bought';
   } else {
     compute(d, date).present.forEach((n) => { st[n] = 'came'; });
